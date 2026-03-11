@@ -41,6 +41,8 @@ pub fn highlighted_edge(num_edges: usize, midpoint_pct: f64) -> usize {
 pub fn weight_at(t: f64, midpoint_pct: f64, falloff: f64) -> f64 {
     let m = (midpoint_pct / 100.0).clamp(0.01, 0.99);
     let t = t.clamp(0.0, 1.0);
+    if t == 0.0 { return 0.0; }
+    if t == 1.0 { return 1.0; }
     let exponent = ((1.0 - t) / (1.0 - m)).powf(falloff);
     0.5_f64.powf(exponent)
 }
@@ -134,9 +136,9 @@ mod tests {
         let w1 = weight_at(1.0, 50.0, 1.0);
         assert!((w1 - 1.0).abs() < 0.001, "weight_at(1) should be 1, got {w1}");
 
-        // At t=0 with high midpoint (like screenshot), weight is near 0
+        // At t=0, weight is always 0.0 (clamped)
         let w0 = weight_at(0.0, 85.7, 1.0);
-        assert!(w0 < 0.01, "weight_at(0, mid=85.7) should be near 0, got {w0}");
+        assert_eq!(w0, 0.0, "weight_at(0) should be exactly 0.0, got {w0}");
 
         // At t=midpoint, weight = 0.5
         let w_mid = weight_at(0.5, 50.0, 1.0);

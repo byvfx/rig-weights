@@ -1,5 +1,8 @@
 use std::time::Instant;
 
+#[derive(PartialEq, Clone, Copy)]
+pub enum ThemeMode { System, Light, Dark }
+
 pub struct RigWeightsApp {
     pub num_edges: usize,
     pub midpoint_pct: f64,
@@ -7,6 +10,7 @@ pub struct RigWeightsApp {
     pub weights: Vec<f64>,
     pub highlighted_edge: usize,
     pub status_msg: Option<(String, Instant)>,
+    pub theme_mode: ThemeMode,
 }
 
 impl Default for RigWeightsApp {
@@ -23,6 +27,7 @@ impl Default for RigWeightsApp {
             weights,
             highlighted_edge,
             status_msg: None,
+            theme_mode: ThemeMode::System,
         }
     }
 }
@@ -60,6 +65,18 @@ impl RigWeightsApp {
 impl eframe::App for RigWeightsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.clear_stale_status();
+
+        match self.theme_mode {
+            ThemeMode::Light => ctx.set_visuals(egui::Visuals::light()),
+            ThemeMode::Dark => ctx.set_visuals(egui::Visuals::dark()),
+            ThemeMode::System => {
+                let visuals = match ctx.system_theme() {
+                    Some(egui::Theme::Light) => egui::Visuals::light(),
+                    _ => egui::Visuals::dark(),
+                };
+                ctx.set_visuals(visuals);
+            }
+        }
 
         crate::ui::top_bar::show(self, ctx);
         crate::ui::slider::show(self, ctx);
