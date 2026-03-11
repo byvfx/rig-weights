@@ -144,4 +144,21 @@ mod tests {
         let w_mid = weight_at(0.5, 50.0, 1.0);
         assert!((w_mid - 0.5).abs() < 0.01, "weight_at(midpoint) should be 0.5, got {w_mid}");
     }
+
+    #[test]
+    fn test_weight_at_extreme_params() {
+        // falloff=0: exponent is always 1, so weight=0.5 for interior points
+        assert_eq!(weight_at(0.0, 50.0, 0.0), 0.0);
+        assert_eq!(weight_at(1.0, 50.0, 0.0), 1.0);
+        let w = weight_at(0.5, 50.0, 0.0);
+        assert!((w - 0.5).abs() < 0.01, "falloff=0 at midpoint should be 0.5, got {w}");
+
+        // midpoint_pct=0 (clamped to 0.01 internally)
+        assert_eq!(weight_at(0.0, 0.0, 1.0), 0.0);
+        assert_eq!(weight_at(1.0, 0.0, 1.0), 1.0);
+
+        // midpoint_pct=100 (clamped to 0.99 internally)
+        assert_eq!(weight_at(0.0, 100.0, 1.0), 0.0);
+        assert_eq!(weight_at(1.0, 100.0, 1.0), 1.0);
+    }
 }

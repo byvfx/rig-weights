@@ -32,13 +32,8 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
 
                     ui.separator();
 
-                    let theme_label = match app.theme_mode {
-                        ThemeMode::System => "System",
-                        ThemeMode::Light => "Light",
-                        ThemeMode::Dark => "Dark",
-                    };
                     egui::ComboBox::from_id_salt("theme_selector")
-                        .selected_text(theme_label)
+                        .selected_text(app.theme_mode.to_string())
                         .width(70.0)
                         .show_ui(ui, |ui: &mut Ui| {
                             ui.selectable_value(&mut app.theme_mode, ThemeMode::System, "System");

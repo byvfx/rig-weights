@@ -10,24 +10,27 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
 
             // Midpoint display
             ui.horizontal(|ui: &mut Ui| {
-                ui.label(RichText::new("Midpoint").size(16.0).strong().color(Color32::WHITE));
+                ui.label(RichText::new("Midpoint").size(16.0).strong());
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(format!("{:.1}", app.midpoint_pct))
                         .size(16.0)
-                        .color(Color32::WHITE)
-                        .background_color(Color32::from_rgb(40, 40, 45)),
+                        .background_color(ui.visuals().faint_bg_color),
                 );
             });
 
             // Falloff display
             ui.horizontal(|ui: &mut Ui| {
-                ui.label(RichText::new("Falloff").size(13.0).color(Color32::LIGHT_GRAY));
+                ui.label(
+                    RichText::new("Falloff")
+                        .size(13.0)
+                        .color(ui.visuals().weak_text_color()),
+                );
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(format!("{:.2}", app.falloff))
                         .size(13.0)
-                        .color(Color32::LIGHT_GRAY),
+                        .color(ui.visuals().weak_text_color()),
                 );
             });
 
@@ -49,22 +52,38 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
                 ui.label(
                     RichText::new(msg.as_str())
                         .size(11.0)
-                        .color(Color32::from_rgb(100, 255, 100)),
+                        .color(Color32::from_rgb(30, 150, 30)),
                 );
             }
 
             ui.add_space(6.0);
 
             // Weight table (scrollable)
-            draw_weight_table(app, ui);
+            let clicked = draw_weight_table(
+                ui,
+                &app.weights,
+                app.num_edges,
+                app.highlighted_edge,
+            );
+            if let Some(i) = clicked {
+                let val_str = format!("{:.3}", app.weights[i]);
+                app.copy_to_clipboard(&val_str, &val_str);
+            }
         });
 }
 
-fn draw_weight_table(app: &mut RigWeightsApp, ui: &mut Ui) {
+fn draw_weight_table(
+    ui: &mut Ui,
+    weights: &[f64],
+    num_edges: usize,
+    highlighted: usize,
+) -> Option<usize> {
+    let dark_mode = ui.visuals().dark_mode;
     let header_bg = Color32::from_rgb(100, 20, 30);
     let highlight_bg = Color32::from_rgb(180, 30, 30);
-    let row_even = Color32::from_rgb(50, 50, 55);
-    let row_odd = Color32::from_rgb(40, 40, 45);
+    let row_even = ui.visuals().faint_bg_color;
+    let row_odd = ui.visuals().window_fill;
+    let text_color = ui.visuals().text_color();
     let row_height = 20.0;
 
     // Table header
@@ -87,9 +106,6 @@ fn draw_weight_table(app: &mut RigWeightsApp, ui: &mut Ui) {
     );
 
     // Scrollable rows
-    let weights = app.weights.clone();
-    let num_edges = app.num_edges;
-    let highlighted = app.highlighted_edge;
     let mut clicked_idx: Option<usize> = None;
 
     egui::ScrollArea::vertical()
@@ -108,17 +124,17 @@ fn draw_weight_table(app: &mut RigWeightsApp, ui: &mut Ui) {
                     ui.allocate_exact_size(egui::vec2(row_width, row_height), Sense::click());
 
                 let bg = if response.hovered() {
-                    brighten(bg_base, 25)
+                    hover_tint(bg_base, dark_mode)
                 } else {
                     bg_base
                 };
 
                 ui.painter().rect_filled(rect, 0.0, bg);
 
-                let text_color = if i == highlighted {
+                let cell_color = if i == highlighted {
                     Color32::WHITE
                 } else {
-                    Color32::LIGHT_GRAY
+                    text_color
                 };
 
                 ui.painter().text(
@@ -126,14 +142,14 @@ fn draw_weight_table(app: &mut RigWeightsApp, ui: &mut Ui) {
                     egui::Align2::LEFT_CENTER,
                     format!("{i}"),
                     egui::FontId::proportional(12.0),
-                    text_color,
+                    cell_color,
                 );
                 ui.painter().text(
                     rect.left_center() + egui::vec2(row_width * 0.5, 0.0),
                     egui::Align2::LEFT_CENTER,
                     format!("{:.3}", weights[i]),
                     egui::FontId::proportional(12.0),
-                    text_color,
+                    cell_color,
                 );
 
                 if response.clicked() {
@@ -142,16 +158,22 @@ fn draw_weight_table(app: &mut RigWeightsApp, ui: &mut Ui) {
             }
         });
 
-    if let Some(i) = clicked_idx {
-        let val_str = format!("{:.3}", weights[i]);
-        app.copy_to_clipboard(&val_str, &val_str);
-    }
+    clicked_idx
 }
 
-fn brighten(c: Color32, amount: u8) -> Color32 {
-    Color32::from_rgb(
-        c.r().saturating_add(amount),
-        c.g().saturating_add(amount),
-        c.b().saturating_add(amount),
-    )
+fn hover_tint(c: Color32, dark_mode: bool) -> Color32 {
+    let amount = 20;
+    if dark_mode {
+        Color32::from_rgb(
+            c.r().saturating_add(amount),
+            c.g().saturating_add(amount),
+            c.b().saturating_add(amount),
+        )
+    } else {
+        Color32::from_rgb(
+            c.r().saturating_sub(amount),
+            c.g().saturating_sub(amount),
+            c.b().saturating_sub(amount),
+        )
+    }
 }

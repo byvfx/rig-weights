@@ -1,7 +1,22 @@
 use std::time::Instant;
 
-#[derive(PartialEq, Clone, Copy)]
-pub enum ThemeMode { System, Light, Dark }
+#[derive(Debug, Default, PartialEq, Clone, Copy)]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl std::fmt::Display for ThemeMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::System => write!(f, "System"),
+            Self::Light => write!(f, "Light"),
+            Self::Dark => write!(f, "Dark"),
+        }
+    }
+}
 
 pub struct RigWeightsApp {
     pub num_edges: usize,
@@ -11,6 +26,7 @@ pub struct RigWeightsApp {
     pub highlighted_edge: usize,
     pub status_msg: Option<(String, Instant)>,
     pub theme_mode: ThemeMode,
+    applied_dark: Option<bool>,
 }
 
 impl Default for RigWeightsApp {
@@ -28,6 +44,7 @@ impl Default for RigWeightsApp {
             highlighted_edge,
             status_msg: None,
             theme_mode: ThemeMode::System,
+            applied_dark: None,
         }
     }
 }
@@ -66,16 +83,19 @@ impl eframe::App for RigWeightsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.clear_stale_status();
 
-        match self.theme_mode {
-            ThemeMode::Light => ctx.set_visuals(egui::Visuals::light()),
-            ThemeMode::Dark => ctx.set_visuals(egui::Visuals::dark()),
-            ThemeMode::System => {
-                let visuals = match ctx.system_theme() {
-                    Some(egui::Theme::Light) => egui::Visuals::light(),
-                    _ => egui::Visuals::dark(),
-                };
-                ctx.set_visuals(visuals);
-            }
+        let should_be_dark = match self.theme_mode {
+            ThemeMode::Light => false,
+            ThemeMode::Dark => true,
+            ThemeMode::System => !matches!(ctx.system_theme(), Some(egui::Theme::Light)),
+        };
+        if self.applied_dark != Some(should_be_dark) {
+            let visuals = if should_be_dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            };
+            ctx.set_visuals(visuals);
+            self.applied_dark = Some(should_be_dark);
         }
 
         crate::ui::top_bar::show(self, ctx);

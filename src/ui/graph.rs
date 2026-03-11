@@ -2,22 +2,27 @@ use crate::app::RigWeightsApp;
 use egui::{Color32, Ui};
 use egui_plot::{Line, Plot, PlotPoints, Points};
 
+const CURVE_SAMPLES: usize = 300;
+
 pub fn show(app: &RigWeightsApp, ctx: &egui::Context) {
     egui::CentralPanel::default().show(ctx, |ui: &mut Ui| {
         let n = app.num_edges;
+        debug_assert!(n >= 2, "num_edges must be >= 2");
         let max_x = (n - 1) as f64;
 
-        // Smooth curve (300 sample points)
-        let curve_points: Vec<[f64; 2]> = (0..=300)
+        let curve_color = ui.visuals().weak_text_color();
+
+        // Smooth curve
+        let curve_points: Vec<[f64; 2]> = (0..=CURVE_SAMPLES)
             .map(|i| {
-                let t = i as f64 / 300.0;
+                let t = i as f64 / CURVE_SAMPLES as f64;
                 let x = t * max_x;
                 let y = crate::curve::weight_at(t, app.midpoint_pct, app.falloff);
                 [x, y]
             })
             .collect();
         let curve_line = Line::new(PlotPoints::new(curve_points))
-            .color(Color32::from_rgb(180, 180, 180))
+            .color(curve_color)
             .width(2.0);
 
         // Regular data points (blue)
