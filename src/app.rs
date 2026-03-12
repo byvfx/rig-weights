@@ -1,4 +1,7 @@
 use std::time::Instant;
+use crate::curve::editable::CurveMode;
+use crate::curve::presets::PresetManager;
+use crate::ui::graph_interaction::GraphInteraction;
 
 #[derive(Debug, Default, PartialEq, Clone, Copy)]
 pub enum ThemeMode {
@@ -22,11 +25,17 @@ pub struct RigWeightsApp {
     pub num_edges: usize,
     pub midpoint_pct: f64,
     pub falloff: f64,
+    pub falloff_enabled: bool,
     pub weights: Vec<f64>,
     pub highlighted_edge: usize,
     pub status_msg: Option<(String, Instant)>,
     pub theme_mode: ThemeMode,
     applied_dark: Option<bool>,
+    pub curve_mode: CurveMode,
+    pub graph_interaction: GraphInteraction,
+    pub preset_manager: PresetManager,
+    pub preset_name_buf: String,
+    pub active_preset_name: Option<String>,
 }
 
 impl Default for RigWeightsApp {
@@ -40,19 +49,39 @@ impl Default for RigWeightsApp {
             num_edges,
             midpoint_pct,
             falloff,
+            falloff_enabled: true,
             weights,
             highlighted_edge,
             status_msg: None,
             theme_mode: ThemeMode::System,
             applied_dark: None,
+            curve_mode: CurveMode::Legacy,
+            graph_interaction: GraphInteraction::default(),
+            preset_manager: PresetManager::load(),
+            preset_name_buf: String::new(),
+            active_preset_name: None,
         }
     }
 }
 
 impl RigWeightsApp {
+    pub fn effective_falloff(&self) -> f64 {
+        if self.falloff_enabled { self.falloff } else { 1.0 }
+    }
+
     pub fn recompute(&mut self) {
-        self.weights = crate::curve::compute_weights(self.num_edges, self.midpoint_pct, self.falloff);
-        self.highlighted_edge = crate::curve::highlighted_edge(self.num_edges, self.midpoint_pct);
+        match &self.curve_mode {
+            CurveMode::Legacy => {
+                self.weights = crate::curve::compute_weights(
+                    self.num_edges, self.midpoint_pct, self.effective_falloff(),
+                );
+                self.highlighted_edge = crate::curve::highlighted_edge(self.num_edges, self.midpoint_pct);
+            }
+            CurveMode::Editable(curve) => {
+                self.weights = curve.sample_weights(self.num_edges);
+                self.highlighted_edge = 0; // No midpoint concept in editable mode
+            }
+        }
     }
 
     pub fn copy_to_clipboard(&mut self, text: &str, label: &str) {

@@ -1,4 +1,5 @@
 use crate::app::RigWeightsApp;
+use crate::curve::editable::CurveMode;
 use egui::{Color32, RichText, Sense, Ui};
 
 pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
@@ -8,31 +9,65 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
         .show(ctx, |ui: &mut Ui| {
             ui.add_space(8.0);
 
-            // Midpoint display
-            ui.horizontal(|ui: &mut Ui| {
-                ui.label(RichText::new("Midpoint").size(16.0).strong());
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!("{:.1}", app.midpoint_pct))
-                        .size(16.0)
-                        .background_color(ui.visuals().faint_bg_color),
-                );
-            });
+            match &app.curve_mode {
+                CurveMode::Legacy => {
+                    // Midpoint display
+                    ui.horizontal(|ui: &mut Ui| {
+                        ui.label(RichText::new("Midpoint").size(16.0).strong());
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(format!("{:.1}", app.midpoint_pct))
+                                .size(16.0)
+                                .background_color(ui.visuals().faint_bg_color),
+                        );
+                    });
 
-            // Falloff display
-            ui.horizontal(|ui: &mut Ui| {
-                ui.label(
-                    RichText::new("Falloff")
-                        .size(13.0)
-                        .color(ui.visuals().weak_text_color()),
-                );
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!("{:.2}", app.falloff))
-                        .size(13.0)
-                        .color(ui.visuals().weak_text_color()),
-                );
-            });
+                    // Falloff display
+                    ui.horizontal(|ui: &mut Ui| {
+                        ui.label(
+                            RichText::new("Falloff")
+                                .size(13.0)
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                        ui.add_space(4.0);
+                        let falloff_text = if app.falloff_enabled {
+                            format!("{:.2}", app.falloff)
+                        } else {
+                            "Off".into()
+                        };
+                        ui.label(
+                            RichText::new(falloff_text)
+                                .size(13.0)
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                    });
+                }
+                CurveMode::Editable(curve) => {
+                    ui.horizontal(|ui: &mut Ui| {
+                        ui.label(RichText::new("Curve").size(16.0).strong());
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(curve.curve_type.to_string())
+                                .size(16.0)
+                                .background_color(ui.visuals().faint_bg_color),
+                        );
+                    });
+
+                    ui.horizontal(|ui: &mut Ui| {
+                        ui.label(
+                            RichText::new("Points")
+                                .size(13.0)
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(format!("{}", curve.points.len()))
+                                .size(13.0)
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                    });
+                }
+            }
 
             ui.add_space(8.0);
 

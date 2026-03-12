@@ -1,4 +1,5 @@
 use crate::app::{RigWeightsApp, ThemeMode};
+use crate::curve::editable::{CurveMode, EditableCurve};
 use egui::{RichText, Ui};
 
 pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
@@ -29,6 +30,19 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
                         RichText::new("Number of Edges")
                             .size(14.0),
                     );
+
+                    ui.separator();
+
+                    // Mode toggle
+                    let is_legacy = matches!(app.curve_mode, CurveMode::Legacy);
+                    if ui.selectable_label(!is_legacy, "Editable").clicked() && is_legacy {
+                        app.curve_mode = CurveMode::Editable(EditableCurve::default_linear());
+                        app.recompute();
+                    }
+                    if ui.selectable_label(is_legacy, "Legacy").clicked() && !is_legacy {
+                        app.curve_mode = CurveMode::Legacy;
+                        app.recompute();
+                    }
 
                     ui.separator();
 

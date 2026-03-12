@@ -114,50 +114,40 @@ mod tests {
 
     #[test]
     fn test_falloff_sharper() {
-        // Higher falloff should push interior weights closer to 0
         let w_normal = compute_weights(8, 50.0, 1.0);
         let w_sharp = compute_weights(8, 50.0, 3.0);
-        // Edge 1 should be smaller with higher falloff
         assert!(w_sharp[1] < w_normal[1]);
     }
 
     #[test]
     fn test_falloff_gentler() {
-        // Lower falloff should push interior weights closer to 0.5
         let w_normal = compute_weights(8, 50.0, 1.0);
         let w_gentle = compute_weights(8, 50.0, 0.3);
-        // Edge 1 should be larger with lower falloff
         assert!(w_gentle[1] > w_normal[1]);
     }
 
     #[test]
     fn test_weight_at_endpoints() {
-        // At t=1, weight is always 1.0 (0.5^0 = 1)
         let w1 = weight_at(1.0, 50.0, 1.0);
         assert!((w1 - 1.0).abs() < 0.001, "weight_at(1) should be 1, got {w1}");
 
-        // At t=0, weight is always 0.0 (clamped)
         let w0 = weight_at(0.0, 85.7, 1.0);
         assert_eq!(w0, 0.0, "weight_at(0) should be exactly 0.0, got {w0}");
 
-        // At t=midpoint, weight = 0.5
         let w_mid = weight_at(0.5, 50.0, 1.0);
         assert!((w_mid - 0.5).abs() < 0.01, "weight_at(midpoint) should be 0.5, got {w_mid}");
     }
 
     #[test]
     fn test_weight_at_extreme_params() {
-        // falloff=0: exponent is always 1, so weight=0.5 for interior points
         assert_eq!(weight_at(0.0, 50.0, 0.0), 0.0);
         assert_eq!(weight_at(1.0, 50.0, 0.0), 1.0);
         let w = weight_at(0.5, 50.0, 0.0);
         assert!((w - 0.5).abs() < 0.01, "falloff=0 at midpoint should be 0.5, got {w}");
 
-        // midpoint_pct=0 (clamped to 0.01 internally)
         assert_eq!(weight_at(0.0, 0.0, 1.0), 0.0);
         assert_eq!(weight_at(1.0, 0.0, 1.0), 1.0);
 
-        // midpoint_pct=100 (clamped to 0.99 internally)
         assert_eq!(weight_at(0.0, 100.0, 1.0), 0.0);
         assert_eq!(weight_at(1.0, 100.0, 1.0), 1.0);
     }
