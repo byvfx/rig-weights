@@ -4,17 +4,24 @@ use crate::ui::graph_interaction::DragTarget;
 use egui::{Color32, Ui};
 use egui_plot::{Line, Plot, PlotPoints, Points};
 
-const CURVE_SAMPLES: usize = 300;
 const CONTROL_POINT_RADIUS: f32 = 7.0;
 const HANDLE_POINT_RADIUS: f32 = 5.0;
 const HIT_RADIUS_PX: f32 = 12.0;
 
 pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
     egui::CentralPanel::default().show(ctx, |ui: &mut Ui| {
-        match &app.curve_mode {
-            CurveMode::Legacy => show_legacy(app, ui),
-            CurveMode::Editable(_) => show_editable(app, ui),
-        }
+        ui.vertical(|ui| {
+            let available_width = ui.available_width().max(0.0);
+            let plot_height = (ui.available_height() - 80.0).max(0.0);
+            ui.allocate_ui(egui::vec2(available_width, plot_height), |ui| {
+                match &app.curve_mode {
+                    CurveMode::Legacy => show_legacy(app, ui),
+                    CurveMode::Editable(_) => show_editable(app, ui),
+                }
+            });
+            ui.add_space(8.0);
+            draw_live_mesh(app, ui);
+        });
     });
 }
 
@@ -27,17 +34,22 @@ fn show_legacy(app: &mut RigWeightsApp, ui: &mut Ui) {
 
     let curve_color = ui.visuals().weak_text_color();
 
-    let curve_points: Vec<[f64; 2]> = (0..=CURVE_SAMPLES)
-        .map(|i| {
-            let t = i as f64 / CURVE_SAMPLES as f64;
-            let x = t * max_x;
-            let y = crate::curve::weight_at(t, app.midpoint_pct, app.effective_falloff());
-            [x, y]
-        })
-        .collect();
-    let curve_line = Line::new(PlotPoints::new(curve_points))
+    let curve_line = Line::new(PlotPoints::new(app.cached_curve_points.clone()))
         .color(curve_color)
         .width(2.0);
+
+    let mut inverse_curve_line = None;
+    let mut inverse_dots = None;
+    if app.show_inverse {
+        let inv_points: Vec<[f64; 2]> = app.cached_curve_points.iter()
+            .map(|&[x, y]| [x, 1.0 - y]).collect();
+        inverse_curve_line = Some(Line::new(PlotPoints::new(inv_points))
+            .color(curve_color.linear_multiply(0.5))
+            .width(1.5).style(egui_plot::LineStyle::Dashed { length: 5.0 }));
+        
+        let inv_reg: Vec<[f64; 2]> = (0..n).map(|i| [i as f64, 1.0 - app.weights[i]]).collect();
+        inverse_dots = Some(Points::new(PlotPoints::new(inv_reg)).radius(3.0).color(Color32::from_rgb(180, 100, 100)));
+    }
 
     let regular: Vec<[f64; 2]> = (0..n)
         .filter(|&i| i != app.highlighted_edge)
@@ -66,7 +78,13 @@ fn show_legacy(app: &mut RigWeightsApp, ui: &mut Ui) {
         .include_y(1.08)
         .show(ui, |plot_ui: &mut egui_plot::PlotUi| {
             plot_ui.line(curve_line);
+            if let Some(inv_line) = inverse_curve_line {
+                plot_ui.line(inv_line);
+            }
             plot_ui.points(regular_dots);
+            if let Some(inv_pts) = inverse_dots {
+                plot_ui.points(inv_pts);
+            }
             plot_ui.points(highlighted_dot);
 
             if plot_ui.response().clicked() || plot_ui.response().dragged() {
@@ -104,23 +122,22 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
     let tangent_line_color = Color32::from_rgb(120, 200, 120).linear_multiply(0.5);
     let edge_dot_color = Color32::from_rgb(60, 100, 220);
 
-    // Evaluate smooth curve for rendering
-    let x_first = curve.points.first().map_or(0.0, |p| p.pos.x);
-    let x_last = curve.points.last().map_or(1.0, |p| p.pos.x);
-    let x_range = x_last - x_first;
-
-    let smooth_points: Vec<[f64; 2]> = (0..=CURVE_SAMPLES)
-        .map(|i| {
-            let frac = i as f64 / CURVE_SAMPLES as f64;
-            let x = x_first + frac * x_range;
-            let y = curve.evaluate(x);
-            // Map normalized x to graph x (edge-index space)
-            [x * max_x, y]
-        })
-        .collect();
-    let curve_line = Line::new(PlotPoints::new(smooth_points))
+    let curve_line = Line::new(PlotPoints::new(app.cached_curve_points.clone()))
         .color(curve_color)
         .width(2.0);
+
+    let mut inverse_curve_line = None;
+    let mut inverse_dots = None;
+    if app.show_inverse {
+        let inv_points: Vec<[f64; 2]> = app.cached_curve_points.iter()
+            .map(|&[x, y]| [x, 1.0 - y]).collect();
+        inverse_curve_line = Some(Line::new(PlotPoints::new(inv_points))
+            .color(curve_color.linear_multiply(0.5))
+            .width(1.5).style(egui_plot::LineStyle::Dashed { length: 5.0 }));
+        
+        let inv_reg: Vec<[f64; 2]> = (0..n).map(|i| [i as f64, 1.0 - app.weights[i]]).collect();
+        inverse_dots = Some(Points::new(PlotPoints::new(inv_reg)).radius(3.0).color(Color32::from_rgb(180, 100, 100)));
+    }
 
     // Control point positions in graph space
     let cp_plot_points: Vec<[f64; 2]> = curve
@@ -145,6 +162,7 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
     let mut drag_stopped = false;
     let mut secondary_clicked = false;
     let mut ctrl_held = false;
+    let mut shift_held = false;
 
     let plot_resp = Plot::new("weight_graph")
         .allow_zoom(false)
@@ -157,7 +175,13 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
         .include_y(1.08)
         .show(ui, |plot_ui: &mut egui_plot::PlotUi| {
             plot_ui.line(curve_line);
+            if let Some(inv_line) = inverse_curve_line {
+                plot_ui.line(inv_line);
+            }
             plot_ui.points(edge_points);
+            if let Some(inv_pts) = inverse_dots {
+                plot_ui.points(inv_pts);
+            }
 
             // Draw control points
             let hovered = app.graph_interaction.hovered_point;
@@ -211,6 +235,7 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
             drag_stopped = resp.drag_stopped();
             secondary_clicked = resp.secondary_clicked();
             ctrl_held = resp.ctx.input(|i| i.modifiers.ctrl);
+            shift_held = resp.ctx.input(|i| i.modifiers.shift);
         });
 
     // ─── Interaction state machine (outside closure) ───
@@ -289,13 +314,18 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
         // Drag start
         if drag_started {
             app.graph_interaction.drag_target = best_hit;
+            app.push_undo();
         }
 
         // Drag in progress
         if primary_down {
             if let Some(target) = app.graph_interaction.drag_target {
-                let plot_x = ptr.x as f64 / max_x; // normalized
-                let plot_y = (ptr.y as f64).clamp(0.0, 1.0);
+                let mut plot_x = ptr.x as f64 / max_x; // normalized
+                let mut plot_y = (ptr.y as f64).clamp(0.0, 1.0);
+                if shift_held {
+                    plot_x = (plot_x * 20.0).round() / 20.0;
+                    plot_y = (plot_y * 20.0).round() / 20.0;
+                }
                 let mut needs_recompute = false;
 
                 if let CurveMode::Editable(ref mut curve) = app.curve_mode {
@@ -376,10 +406,17 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
 
         // Ctrl+click: add new control point
         if primary_clicked && ctrl_held && app.graph_interaction.drag_target.is_none() {
-            let norm_x = (ptr.x as f64 / max_x).clamp(0.0, 1.0);
-            let y = (ptr.y as f64).clamp(0.0, 1.0);
-            if let CurveMode::Editable(ref mut curve) = app.curve_mode {
-                curve.add_point(norm_x, y);
+            let mut norm_x = (ptr.x as f64 / max_x).clamp(0.0, 1.0);
+            let mut y = (ptr.y as f64).clamp(0.0, 1.0);
+            if shift_held {
+                norm_x = (norm_x * 20.0).round() / 20.0;
+                y = (y * 20.0).round() / 20.0;
+            }
+            if matches!(app.curve_mode, CurveMode::Editable(_)) {
+                app.push_undo();
+                if let CurveMode::Editable(ref mut curve) = app.curve_mode {
+                    curve.add_point(norm_x, y);
+                }
                 app.recompute();
             }
         }
@@ -387,12 +424,17 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
         // Right-click: delete control point (only if a control point is hit, not a handle)
         if secondary_clicked {
             if let Some((cp_idx, _)) = closest_cp {
-                if let CurveMode::Editable(ref mut curve) = app.curve_mode {
-                    if curve.remove_point(cp_idx) {
-                        app.graph_interaction.drag_target = None;
-                        app.graph_interaction.hovered_point = None;
-                        app.recompute();
+                let mut removed = false;
+                if matches!(app.curve_mode, CurveMode::Editable(_)) {
+                    app.push_undo();
+                    if let CurveMode::Editable(ref mut curve) = app.curve_mode {
+                        removed = curve.remove_point(cp_idx);
                     }
+                }
+                if removed {
+                    app.graph_interaction.drag_target = None;
+                    app.graph_interaction.hovered_point = None;
+                    app.recompute();
                 }
             }
         }
@@ -418,4 +460,41 @@ fn show_editable(app: &mut RigWeightsApp, ui: &mut Ui) {
     } else if app.graph_interaction.hovered_point.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
+}
+
+fn draw_live_mesh(app: &RigWeightsApp, ui: &mut Ui) {
+    let n = app.num_edges;
+    if n < 2 { return; }
+    
+    let (rect, _resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().max(0.0), 60.0), 
+        egui::Sense::hover()
+    );
+    let painter = ui.painter();
+    
+    let w = rect.width();
+    let step = w / (n - 1) as f32;
+    
+    let center_y = rect.center().y;
+    let max_bend = 20.0;
+    
+    let mut top_points = Vec::with_capacity(n);
+    let mut bottom_points = Vec::with_capacity(n);
+    
+    for i in 0..n {
+        let x = rect.left() + (i as f32) * step;
+        let weight = app.weights[i] as f32;
+        let offset = weight * max_bend;
+        
+        let y_top = center_y - 15.0 - offset;
+        let y_bot = center_y + 15.0 - offset;
+        
+        top_points.push(egui::pos2(x, y_top));
+        bottom_points.push(egui::pos2(x, y_bot));
+        
+        painter.line_segment([egui::pos2(x, y_top), egui::pos2(x, y_bot)], (1.0, Color32::GRAY));
+    }
+    
+    painter.add(egui::Shape::line(top_points, (2.0, Color32::LIGHT_GRAY)));
+    painter.add(egui::Shape::line(bottom_points, (2.0, Color32::LIGHT_GRAY)));
 }

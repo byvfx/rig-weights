@@ -40,7 +40,7 @@ impl PresetManager {
         mgr
     }
 
-    pub fn save_user_preset(&mut self, name: String, curve: EditableCurve) {
+    pub fn save_user_preset(&mut self, name: String, curve: EditableCurve) -> Result<(), String> {
         // Remove existing preset with same name if it's user-defined
         self.presets.retain(|p| p.builtin || p.name != name);
         self.presets.push(Preset {
@@ -48,34 +48,42 @@ impl PresetManager {
             builtin: false,
             curve: Some(curve),
         });
-        self.save_to_disk();
+        self.save_to_disk()
     }
 
-    pub fn rename_user_preset(&mut self, old_name: &str, new_name: String) {
+    pub fn rename_user_preset(&mut self, old_name: &str, new_name: String) -> Result<(), String> {
         // Reject if new_name already exists
         if self.presets.iter().any(|p| p.name == new_name) {
-            return;
+            return Err("Preset name already exists".into());
         }
         if let Some(p) = self.presets.iter_mut().find(|p| !p.builtin && p.name == old_name) {
             p.name = new_name;
-            self.save_to_disk();
+            return self.save_to_disk();
+        }
+        Err("Preset not found".into())
+    }
+
+    pub fn delete_user_preset(&mut self, name: &str) -> Result<(), String> {
+        let count_before = self.presets.len();
+        self.presets.retain(|p| p.builtin || p.name != name);
+        if self.presets.len() < count_before {
+            self.save_to_disk()
+        } else {
+            Ok(())
         }
     }
 
-    pub fn delete_user_preset(&mut self, name: &str) {
-        self.presets.retain(|p| p.builtin || p.name != name);
-        self.save_to_disk();
-    }
-
-    fn save_to_disk(&self) {
+    fn save_to_disk(&self) -> Result<(), String> {
         let user_presets: Vec<&Preset> = self.presets.iter().filter(|p| !p.builtin).collect();
         if let Some(path) = presets_file_path() {
             if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            if let Ok(json) = serde_json::to_string_pretty(&user_presets) {
-                let _ = std::fs::write(path, json);
-            }
+            let json = serde_json::to_string_pretty(&user_presets).map_err(|e| e.to_string())?;
+            std::fs::write(path, json).map_err(|e| e.to_string())?;
+            Ok(())
+        } else {
+            Err("Could not determine config directory".into())
         }
     }
 }

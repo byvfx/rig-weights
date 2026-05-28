@@ -4,14 +4,40 @@ use egui::{Color32, Ui};
 
 pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
     egui::TopBottomPanel::bottom("sliders")
-        .exact_height(56.0)
+        .exact_height(76.0)
         .show(ctx, |ui: &mut Ui| {
+            ui.add_space(4.0);
+
+            ui.horizontal(|ui: &mut Ui| {
+                if ui.checkbox(&mut app.symmetry_enabled, "Symmetry").changed() {
+                    app.recompute();
+                }
+                ui.checkbox(&mut app.show_inverse, "Show Inverse");
+
+                if let CurveMode::Editable(_) = &app.curve_mode {
+                    ui.separator();
+                    if ui.add_enabled(!app.undo_stack.is_empty(), egui::Button::new("Undo (Ctrl+Z)")).clicked() {
+                        app.undo();
+                    }
+                    if ui.add_enabled(!app.redo_stack.is_empty(), egui::Button::new("Redo (Ctrl+Y)")).clicked() {
+                        app.redo();
+                    }
+                }
+            });
+
             ui.add_space(4.0);
             match &app.curve_mode {
                 CurveMode::Legacy => show_legacy_sliders(app, ui),
                 CurveMode::Editable(_) => show_curve_toolbar(app, ui),
             }
         });
+
+    if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Z)) {
+        app.undo();
+    }
+    if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Y)) {
+        app.redo();
+    }
 }
 
 fn show_legacy_sliders(app: &mut RigWeightsApp, ui: &mut Ui) {
@@ -86,6 +112,7 @@ fn show_curve_toolbar(app: &mut RigWeightsApp, ui: &mut Ui) {
             });
 
         if selected_type != current_type {
+            app.push_undo();
             if let CurveMode::Editable(ref mut curve) = app.curve_mode {
                 let was_bezier = curve.curve_type == CurveType::CubicBezier;
                 let is_bezier = selected_type == CurveType::CubicBezier;
@@ -95,8 +122,8 @@ fn show_curve_toolbar(app: &mut RigWeightsApp, ui: &mut Ui) {
                 } else if !is_bezier && was_bezier {
                     curve.clear_handles();
                 }
-                app.recompute();
             }
+            app.recompute();
         }
 
         ui.separator();
@@ -138,7 +165,9 @@ fn show_curve_toolbar(app: &mut RigWeightsApp, ui: &mut Ui) {
             if app.active_preset_name.as_deref() == Some(&name) {
                 app.active_preset_name = None;
             }
-            app.preset_manager.delete_user_preset(&name);
+            if let Err(e) = app.preset_manager.delete_user_preset(&name) {
+                app.status_msg = Some((format!("Error deleting: {}", e), std::time::Instant::now()));
+            }
         }
         if let Some(name) = preset_to_apply {
             apply_preset_by_name(app, &name);
@@ -158,8 +187,11 @@ fn show_curve_toolbar(app: &mut RigWeightsApp, ui: &mut Ui) {
         if ui.add_enabled(name_filled, egui::Button::new("Save")).clicked() {
             if let CurveMode::Editable(ref curve) = app.curve_mode {
                 let name = app.preset_name_buf.trim().to_string();
-                app.preset_manager.save_user_preset(name.clone(), curve.clone());
-                app.active_preset_name = Some(name);
+                if let Err(e) = app.preset_manager.save_user_preset(name.clone(), curve.clone()) {
+                    app.status_msg = Some((format!("Error saving: {}", e), std::time::Instant::now()));
+                } else {
+                    app.active_preset_name = Some(name);
+                }
             }
         }
 
@@ -173,8 +205,11 @@ fn show_curve_toolbar(app: &mut RigWeightsApp, ui: &mut Ui) {
             if ui.button("Rename").clicked() {
                 if let Some(old) = app.active_preset_name.clone() {
                     let new_name = app.preset_name_buf.trim().to_string();
-                    app.preset_manager.rename_user_preset(&old, new_name.clone());
-                    app.active_preset_name = Some(new_name);
+                    if let Err(e) = app.preset_manager.rename_user_preset(&old, new_name.clone()) {
+                        app.status_msg = Some((format!("Error renaming: {}", e), std::time::Instant::now()));
+                    } else {
+                        app.active_preset_name = Some(new_name);
+                    }
                 }
             }
         }

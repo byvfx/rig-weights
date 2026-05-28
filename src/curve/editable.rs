@@ -1,18 +1,18 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CurvePoint {
     pub x: f64,
     pub y: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BezierHandles {
     pub handle_in: CurvePoint,
     pub handle_out: CurvePoint,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ControlPoint {
     pub pos: CurvePoint,
     pub handles: Option<BezierHandles>,
@@ -37,7 +37,7 @@ impl std::fmt::Display for CurveType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EditableCurve {
     pub curve_type: CurveType,
     pub points: Vec<ControlPoint>,
@@ -165,6 +165,7 @@ impl EditableCurve {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub enum CurveMode {
     Legacy,
     Editable(EditableCurve),

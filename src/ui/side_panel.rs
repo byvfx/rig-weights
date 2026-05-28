@@ -1,6 +1,7 @@
 use crate::app::RigWeightsApp;
 use crate::curve::editable::CurveMode;
 use egui::{Color32, RichText, Sense, Ui};
+use egui_extras::{TableBuilder, Column};
 
 pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
     egui::SidePanel::right("side_panel")
@@ -71,16 +72,27 @@ pub fn show(app: &mut RigWeightsApp, ctx: &egui::Context) {
 
             ui.add_space(8.0);
 
-            // Copy All button
-            if ui.button("Copy All Weights").clicked() {
-                let text = app
-                    .weights
-                    .iter()
-                    .map(|w| format!("{w:.3}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                app.copy_to_clipboard(&text, "all weights");
-            }
+            // Export / Copy buttons
+            ui.horizontal(|ui: &mut Ui| {
+                if ui.button("Copy CSV").clicked() {
+                    let text = app.weights.iter().map(|w| format!("{w:.3}")).collect::<Vec<_>>().join(", ");
+                    app.copy_to_clipboard(&text, "CSV weights");
+                }
+                ui.menu_button("Export Script", |ui| {
+                    if ui.button("Maya (Python)").clicked() {
+                        let text = format!("import cmds\nweights = [{}]\n# Apply to selection logic here...", 
+                            app.weights.iter().map(|w| format!("{w:.3}")).collect::<Vec<_>>().join(", "));
+                        app.copy_to_clipboard(&text, "Maya Script");
+                        ui.close_menu();
+                    }
+                    if ui.button("Blender (Python)").clicked() {
+                        let text = format!("import bpy\nweights = [{}]\n# Apply to vertex group logic here...", 
+                            app.weights.iter().map(|w| format!("{w:.3}")).collect::<Vec<_>>().join(", "));
+                        app.copy_to_clipboard(&text, "Blender Script");
+                        ui.close_menu();
+                    }
+                });
+            });
 
             // Status message
             if let Some((msg, _)) = &app.status_msg {
@@ -113,102 +125,45 @@ fn draw_weight_table(
     num_edges: usize,
     highlighted: usize,
 ) -> Option<usize> {
-    let dark_mode = ui.visuals().dark_mode;
-    let header_bg = Color32::from_rgb(100, 20, 30);
-    let highlight_bg = Color32::from_rgb(180, 30, 30);
-    let row_even = ui.visuals().faint_bg_color;
-    let row_odd = ui.visuals().window_fill;
-    let text_color = ui.visuals().text_color();
-    let row_height = 20.0;
+    let mut clicked_idx = None;
 
-    // Table header
-    let row_width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(row_width, row_height), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, header_bg);
-    ui.painter().text(
-        rect.left_center() + egui::vec2(16.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        "Edge #",
-        egui::FontId::proportional(12.0),
-        Color32::WHITE,
-    );
-    ui.painter().text(
-        rect.left_center() + egui::vec2(row_width * 0.45, 0.0),
-        egui::Align2::LEFT_CENTER,
-        "Weight Value",
-        egui::FontId::proportional(12.0),
-        Color32::WHITE,
-    );
-
-    // Scrollable rows
-    let mut clicked_idx: Option<usize> = None;
-
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, true])
-        .show(ui, |ui: &mut Ui| {
-            for i in 0..num_edges {
-                let bg_base = if i == highlighted {
-                    highlight_bg
-                } else if i % 2 == 0 {
-                    row_even
-                } else {
-                    row_odd
-                };
-
-                let (rect, response) =
-                    ui.allocate_exact_size(egui::vec2(row_width, row_height), Sense::click());
-
-                let bg = if response.hovered() {
-                    hover_tint(bg_base, dark_mode)
-                } else {
-                    bg_base
-                };
-
-                ui.painter().rect_filled(rect, 0.0, bg);
-
-                let cell_color = if i == highlighted {
-                    Color32::WHITE
-                } else {
-                    text_color
-                };
-
-                ui.painter().text(
-                    rect.left_center() + egui::vec2(24.0, 0.0),
-                    egui::Align2::LEFT_CENTER,
-                    format!("{i}"),
-                    egui::FontId::proportional(12.0),
-                    cell_color,
-                );
-                ui.painter().text(
-                    rect.left_center() + egui::vec2(row_width * 0.5, 0.0),
-                    egui::Align2::LEFT_CENTER,
-                    format!("{:.3}", weights[i]),
-                    egui::FontId::proportional(12.0),
-                    cell_color,
-                );
-
-                if response.clicked() {
-                    clicked_idx = Some(i);
-                }
-            }
+    TableBuilder::new(ui)
+        .striped(true)
+        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+        .column(Column::initial(50.0).at_least(40.0))
+        .column(Column::remainder())
+        .header(20.0, |mut header| {
+            header.col(|ui| { ui.strong("Edge #"); });
+            header.col(|ui| { ui.strong("Weight"); });
+        })
+        .body(|body| {
+            body.rows(20.0, num_edges, |mut row| {
+                let i = row.index();
+                let is_highlighted = i == highlighted;
+                
+                row.col(|ui| {
+                    let text = if is_highlighted {
+                        RichText::new(format!("{i}")).color(Color32::from_rgb(255, 100, 100)).strong()
+                    } else {
+                        RichText::new(format!("{i}"))
+                    };
+                    // Use a full-width label
+                    if ui.add_sized(ui.available_size(), egui::Label::new(text).sense(Sense::click())).clicked() {
+                        clicked_idx = Some(i);
+                    }
+                });
+                row.col(|ui| {
+                    let text = if is_highlighted {
+                        RichText::new(format!("{:.3}", weights[i])).color(Color32::from_rgb(255, 100, 100)).strong()
+                    } else {
+                        RichText::new(format!("{:.3}", weights[i]))
+                    };
+                    if ui.add_sized(ui.available_size(), egui::Label::new(text).sense(Sense::click())).clicked() {
+                        clicked_idx = Some(i);
+                    }
+                });
+            });
         });
 
     clicked_idx
-}
-
-fn hover_tint(c: Color32, dark_mode: bool) -> Color32 {
-    let amount = 20;
-    if dark_mode {
-        Color32::from_rgb(
-            c.r().saturating_add(amount),
-            c.g().saturating_add(amount),
-            c.b().saturating_add(amount),
-        )
-    } else {
-        Color32::from_rgb(
-            c.r().saturating_sub(amount),
-            c.g().saturating_sub(amount),
-            c.b().saturating_sub(amount),
-        )
-    }
 }
