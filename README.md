@@ -43,3 +43,7 @@ cargo test
 - [arboard](https://crates.io/crates/arboard) — Cross-platform clipboard
 - [serde](https://crates.io/crates/serde) / [serde_json](https://crates.io/crates/serde_json) — Preset serialization
 - [dirs](https://crates.io/crates/dirs) — Platform config directory
+
+## License
+
+[MIT](LICENSE)
